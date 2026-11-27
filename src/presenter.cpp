@@ -34,6 +34,9 @@ struct ColorMode {
 	gs_color_format gs = GS_BGRA;
 	gs_color_space space = GS_CS_SRGB;
 	double refreshHz = 60.0; /* from the display mode, a fallback only */
+	bool outputFound = false;
+	LUID outputLuid = {};
+	std::wstring outputGpu;
 
 	bool SameSurface(const ColorMode &o) const { return dxgi == o.dxgi && dxgiSpace == o.dxgiSpace; }
 };
@@ -73,6 +76,12 @@ ColorMode DetectMode(HWND hwnd, IDXGIFactory2 *factory, bool tenBit)
 				continue;
 
 			m.refreshHz = RefreshFromMode(d.DeviceName);
+			DXGI_ADAPTER_DESC1 adesc = {};
+			if (SUCCEEDED(ad->GetDesc1(&adesc))) {
+				m.outputFound = true;
+				m.outputLuid = adesc.AdapterLuid;
+				m.outputGpu = adesc.Description;
+			}
 			if (d.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) {
 				m.dxgi = DXGI_FORMAT_R16G16B16A16_FLOAT;
 				m.dxgiSpace = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
@@ -88,6 +97,16 @@ ColorMode DetectMode(HWND hwnd, IDXGIFactory2 *factory, bool tenBit)
 		}
 	}
 	return m;
+}
+
+std::string Utf8(const std::wstring &w)
+{
+	if (w.empty())
+		return {};
+	int len = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), nullptr, 0, nullptr, nullptr);
+	std::string s((size_t)len, '\0');
+	WideCharToMultiByte(CP_UTF8, 0, w.c_str(), (int)w.size(), s.data(), len, nullptr, nullptr);
+	return s;
 }
 
 uint64_t QpcToNs(int64_t qpc, int64_t freq)
@@ -182,6 +201,7 @@ void VsyncPresenter::PublishFrame(int slot, uint64_t ts, uint64_t seq)
 	frameSlots[slot].valid = true;
 	frameSlots[slot].ts = ts;
 	frameSlots[slot].seq = seq;
+	frameSlots[slot].pub = os_gettime_ns();
 }
 
 VsyncPresenter::Stats VsyncPresenter::GetStats()
@@ -242,6 +262,25 @@ bool VsyncPresenter::RunDevice()
 
 	ColorMode mode = DetectMode(wnd, factory.Get(), tenBit);
 	uint32_t curCX = wantCX, curCY = wantCY;
+
+	DXGI_ADAPTER_DESC renderDesc = {};
+	ad->GetDesc(&renderDesc);
+	bool lastCross = false;
+	auto updateAdapterInfo = [&]() {
+		const bool cross = mode.outputFound && (mode.outputLuid.LowPart != renderDesc.AdapterLuid.LowPart ||
+							 mode.outputLuid.HighPart != renderDesc.AdapterLuid.HighPart);
+		const std::string render = Utf8(renderDesc.Description), output = Utf8(mode.outputGpu);
+		if (cross && !lastCross)
+			blog(LOG_WARNING, LOG_PREFIX "the display is connected to '%s' but OBS renders on '%s': "
+			     "every frame is copied between GPUs (more latency, less precise pacing)",
+			     output.c_str(), render.c_str());
+		lastCross = cross;
+		std::lock_guard<std::mutex> lk(mutex);
+		stats.crossAdapter = cross;
+		stats.renderGpu = render;
+		stats.outputGpu = output;
+	};
+	updateAdapterInfo();
 
 	const UINT scFlags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
 	DXGI_SWAP_CHAIN_DESC1 desc = {};
@@ -316,6 +355,9 @@ bool VsyncPresenter::RunDevice()
 
 	pacing::CadenceTracker cadence;
 	double latencyEma = 0.0;
+	pacing::DelayController pacer;
+	bool pacerReady = false;
+	uint64_t lastSeenSeq = 0, gpuWaits = 0;
 	HANDLE waits[2] = {(HANDLE)stopEvent, waitable};
 
 	while (running) {
@@ -339,6 +381,7 @@ bool VsyncPresenter::RunDevice()
 			}
 			const bool sameSurface = m.SameSurface(mode);
 			mode = m;
+			updateAdapterInfo();
 			if (!sameSurface)
 				rebuild = true;
 		}
@@ -434,9 +477,19 @@ bool VsyncPresenter::RunDevice()
 			fps = (double)ovi.fps_num / ovi.fps_den;
 		const uint64_t frameNs = fps > 0.0 ? (uint64_t)(1e9 / fps) : 16666667ULL;
 		/* The frame is picked now, about one refresh before it is scanned
-		 * out, and must already be rendered: one refresh + one OBS frame
-		 * (OBS has to finish a frame within its own frame time anyway). */
-		const uint64_t delay = (uint64_t)periodNs + frameNs;
+		 * out, and must already be rendered: D = one refresh + a margin that
+		 * follows the measured render/publish lateness (see DelayController). */
+		if (!pacerReady) {
+			pacer.Reset((double)frameNs);
+			pacerReady = true;
+		}
+		for (const pacing::Slot &sl : snap) {
+			if (sl.valid && sl.seq > lastSeenSeq && sl.pub >= sl.ts) {
+				pacer.OnLateness((double)(sl.pub - sl.ts), now, (double)frameNs);
+				lastSeenSeq = sl.seq;
+			}
+		}
+		const uint64_t delay = pacer.Delay(periodNs);
 
 		/* ---- pick and copy the frame ---- */
 		ComPtr<ID3D11Texture2D> bb;
@@ -471,8 +524,14 @@ bool VsyncPresenter::RunDevice()
 			}
 			for (int j = 0; j < n && !copied; j++) {
 				const int i = order[j];
-				if (!slotKm[i] || slotKm[i]->AcquireSync(0, 4) != S_OK)
+				if (!slotKm[i] || slotKm[i]->AcquireSync(0, 4) != S_OK) {
+					if (j == 0 && smooth.load()) {
+						/* still being rendered on the GPU: more margin */
+						pacer.OnGpuWait(now, (double)frameNs);
+						gpuWaits++;
+					}
 					continue;
+				}
 				ctx->CopyResource(bb.Get(), slotTex[i].Get());
 				slotKm[i]->ReleaseSync(0);
 				cadence.OnVblank(snap[i].seq);
@@ -506,6 +565,8 @@ bool VsyncPresenter::RunDevice()
 		stats.dropped = cadence.dropped;
 		stats.irregular = cadence.irregular;
 		stats.latencyMs = latencyEma / 1e6;
+		stats.marginMs = pacer.MarginNs() / 1e6;
+		stats.gpuWaits = gpuWaits;
 	}
 
 	for (int i = 0; i < SLOTS; i++) {

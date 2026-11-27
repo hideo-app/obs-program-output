@@ -50,6 +50,12 @@ public:
 		uint64_t dropped = 0;
 		uint64_t irregular = 0;
 		double latencyMs = 0.0; /* frame timestamp -> scan-out (avg) */
+		double marginMs = 0.0;  /* adaptive pacing margin */
+		uint64_t gpuWaits = 0;  /* chosen frame not finished on the GPU */
+		/* the display hangs off another GPU than the one OBS renders on
+		 * (hybrid laptops): Windows copies every frame between GPUs */
+		bool crossAdapter = false;
+		std::string renderGpu, outputGpu;
 		std::string error;
 	};
 

@@ -36,6 +36,10 @@ struct TimingStatus {
 	double fps = 0.0;
 	uint64_t presented = 0, dropped = 0, irregular = 0;
 	double latencyMs = 0.0;
+	double marginMs = 0.0;
+	uint64_t gpuWaits = 0;
+	bool crossAdapter = false;
+	std::string renderGpu, outputGpu;
 	std::string modeInfo;      /* display mode switch result */
 	std::string error;
 };

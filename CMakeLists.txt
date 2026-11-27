@@ -147,3 +147,40 @@ add_custom_target(deploy
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data" "${OBS_USER_PLUGIN_DIR}/data"
     DEPENDS program-output
     VERBATIM)
+
+# Unit tests (no OBS needed): ctest -C RelWithDebInfo --test-dir build
+option(PO_BUILD_TESTS "Build the unit tests" ON)
+if(PO_BUILD_TESTS)
+    enable_testing()
+    foreach(_t resampler pacing avsync)
+        set(_src tests/test_${_t}.cpp)
+        if(_t STREQUAL "resampler")
+            list(APPEND _src src/resampler.cpp)
+        endif()
+        add_executable(test_${_t} ${_src})
+        target_include_directories(test_${_t} PRIVATE src)
+        if(MSVC)
+            target_compile_options(test_${_t} PRIVATE /W3 /utf-8)
+        endif()
+        add_test(NAME ${_t} COMMAND test_${_t})
+    endforeach()
+endif()
+
+# Distributable zip (no installer needed): extract into
+# %ProgramData%\obs-studio\plugins  ->  program-output\bin\64bit\...
+#   cmake --build build --config RelWithDebInfo --target package_zip
+set(_pkg_root "${CMAKE_BINARY_DIR}/package")
+set(_pkg_dir "${_pkg_root}/program-output")
+set(_pkg_zip "${CMAKE_BINARY_DIR}/program-output-${PROJECT_VERSION}-windows-x64.zip")
+file(MAKE_DIRECTORY "${_pkg_root}")
+add_custom_target(package_zip
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_pkg_dir}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_pkg_dir}/bin/64bit"
+    COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:program-output>" "${_pkg_dir}/bin/64bit/"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data" "${_pkg_dir}/data"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${_pkg_dir}/"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${_pkg_zip}"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${_pkg_zip}" --format=zip program-output
+    WORKING_DIRECTORY "${_pkg_root}"
+    DEPENDS program-output
+    VERBATIM)

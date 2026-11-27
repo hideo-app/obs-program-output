@@ -477,7 +477,13 @@ void SettingsDialog::UpdateTimingInfo()
 			.arg(t.fps, 0, 'f', 3)
 			.arg(ratio, 0, 'f', 2)
 			.arg(t.irregular)
-			.arg(t.dropped);
+			.arg(t.dropped)
+			.arg(t.latencyMs, 0, 'f', 0)
+			.arg(t.marginMs, 0, 'f', 1)
+			.arg(t.gpuWaits);
+	if (t.crossAdapter)
+		text += "\n" + T("Timing.CrossAdapter")
+					.arg(QString::fromStdString(t.outputGpu), QString::fromStdString(t.renderGpu));
 	if (ratio > 0.0 && std::fabs(ratio - std::round(ratio)) > 0.02)
 		text += "\n" + T("Timing.NotMultiple");
 	if (!t.vblankTiming)

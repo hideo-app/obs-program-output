@@ -27,6 +27,7 @@ struct Slot {
 	bool valid = false;
 	uint64_t ts = 0;  /* ideal frame time, ns */
 	uint64_t seq = 0; /* frame counter */
+	uint64_t pub = 0; /* when it was handed over (ns), for lateness */
 };
 
 /* returns the slot index to show, or -1 */
@@ -48,6 +49,82 @@ inline int SelectFrame(const Slot *frameSlots, size_t n, uint64_t vblank, uint64
 	/* nothing old enough (start-up / OBS ran ahead): oldest we have */
 	return best >= 0 ? best : oldest;
 }
+
+/*
+ * Adaptive pacing margin.
+ *
+ * The frame for vblank V is picked about one refresh P earlier, so it must
+ * already be published then: D = P + margin, margin >= worst publish
+ * lateness (frame timestamp -> rendered and handed over) + wake-up slack.
+ * A fixed margin of one frame is safe but costs latency; a light scene that
+ * renders in 3 ms only needs ~7 ms.
+ *
+ * - raise immediately when a frame is later than the margin allows, or when
+ *   the presenter had to wait for the GPU (keyed mutex timeout);
+ * - lower only after 10 s in which the margin had at least 2 ms of unused
+ *   headroom, so it does not oscillate (every change can shift the frame
+ *   choice once, i.e. one repeat or skip).
+ */
+class DelayController {
+public:
+	static constexpr double kSlackNs = 3e6;   /* wake-up jitter + copy */
+	static constexpr double kWindowNs = 10e9; /* hold time before lowering */
+
+	void Reset(double frameNs)
+	{
+		margin = frameNs; /* safe start until measured */
+		windowPeak = 0.0;
+		windowStart = 0;
+		changes = 0;
+	}
+
+	/* publish lateness of a newly seen frame */
+	void OnLateness(double lateNs, uint64_t now, double frameNs)
+	{
+		if (windowStart == 0)
+			windowStart = now;
+		if (lateNs > windowPeak)
+			windowPeak = lateNs;
+		const double need = lateNs + kSlackNs;
+		if (need > margin) {
+			SetMargin(need + 1e6, frameNs);
+			windowStart = now;
+			windowPeak = lateNs;
+		} else if ((double)(now - windowStart) >= kWindowNs) {
+			const double want = windowPeak + kSlackNs + 1e6;
+			if (want < margin - 2e6)
+				SetMargin(want, frameNs);
+			windowStart = now;
+			windowPeak = 0.0;
+		}
+	}
+
+	/* the chosen frame was not finished on the GPU yet */
+	void OnGpuWait(uint64_t now, double frameNs)
+	{
+		SetMargin(margin + frameNs / 4.0, frameNs);
+		windowStart = now;
+		windowPeak = 0.0;
+	}
+
+	uint64_t Delay(double periodNs) const { return (uint64_t)(periodNs + margin); }
+	double MarginNs() const { return margin; }
+	uint64_t changes = 0;
+
+private:
+	void SetMargin(double m, double frameNs)
+	{
+		const double lo = 2e6, hi = 3.0 * frameNs;
+		m = m < lo ? lo : (m > hi ? hi : m);
+		if (m != margin)
+			changes++;
+		margin = m;
+	}
+
+	double margin = 16.7e6;
+	double windowPeak = 0.0;
+	uint64_t windowStart = 0;
+};
 
 /* Counts frames shown for an unexpected number of refreshes. */
 class CadenceTracker {

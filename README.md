@@ -53,6 +53,16 @@ cmake --build build --config RelWithDebInfo --target deploy
 `deploy` copies the plugin to `%ProgramData%\obs-studio\plugins\program-output`
 (no admin needed). Restart OBS after deploying.
 
+```
+ctest -C RelWithDebInfo --test-dir build
+cmake --build build --config RelWithDebInfo --target package_zip
+```
+
+The unit tests (no OBS needed) cover the resampler accuracy, the frame pacing
+(simulated OBS / display clocks: judder, drops, latency) and the A/V
+alignment. `package_zip` builds `build/program-output-<version>-windows-x64.zip`;
+extract it into `%ProgramData%\obs-studio\plugins` to install.
+
 ## Colour: HDR / 10-bit
 
 The output's swap chain is picked for the target display, and re-checked
@@ -94,8 +104,12 @@ With *Present in sync with the display refresh* (default) the plugin:
   shows the newest frame whose timestamp is at least one refresh + one frame
   old. Both timelines are regular, so the choice never flips back and forth.
 
-*Smooth frame pacing* costs latency: on average one refresh + 1.5 frames
-from the frame timestamp to scan-out (measured 44 ms at 60 fps / 60 Hz); turn it off to show the newest frame instead (lower
+*Smooth frame pacing* costs latency: one refresh + a margin + half a frame
+on average, from the frame timestamp to scan-out. The margin adapts to the
+measured render/hand-over time of the scene (raised at once when a frame is
+late or the GPU is not done, lowered after 10 s with headroom): measured on
+an RTX 4080 at 60/60, a light scene settles at a 7 ms margin (~32 ms latency),
+a heavy one at a full frame (~44 ms), with no skipped frames in either case; turn it off to show the newest frame instead (lower
 latency, judder like the projector, but still vsync'd).
 
 Measured (simulation, 2 min, render time 1–12 ms, 50 ppm clock drift):
@@ -118,7 +132,13 @@ that is not a multiple of the FPS (50 fps on 60 Hz) motion can never be even:
 enable **Switch the display to a refresh rate that is a multiple of the OBS
 FPS** (and optionally **... to the canvas resolution** for 1:1 output). The
 mode is changed temporarily (CDS_FULLSCREEN): Windows reverts it when the
-output stops, OBS exits or crashes. NTSC rates are handled (59.94 fps →
+output stops, OBS exits or crashes. If the FPS or canvas size is changed in
+OBS while the output runs, the display mode follows within 2 seconds.
+
+**Hybrid GPUs (laptops)**: if the display is connected to a different GPU
+than the one OBS renders on, Windows copies every frame between them (more
+latency, less precise pacing). The plugin detects it, logs it and shows a
+warning in the dialog with the GPU names. NTSC rates are handled (59.94 fps →
 59.94/119.88 Hz).
 
 The dialog shows refresh rate, FPS, refreshes per frame, irregular and

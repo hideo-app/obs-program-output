@@ -48,6 +48,8 @@ bool g_exiting = false;
 DisplayModeChange g_modeChange;
 std::string g_modeKey; /* screen + options the change was made for */
 std::string g_modeInfo;
+std::string g_modeScreen;
+QTimer *g_modeTimer = nullptr;
 
 std::string ConfigFile()
 {
@@ -156,6 +158,7 @@ static void RestoreMode()
 	g_modeChange = DisplayModeChange();
 	g_modeKey.clear();
 	g_modeInfo.clear();
+	g_modeScreen.clear();
 }
 
 /* Switch the target display to the canvas resolution / a multiple of the
@@ -172,16 +175,35 @@ static void ApplyMode(QScreen *screen)
 		 ovi.fps_num, ovi.fps_den);
 	if (want && key == g_modeKey)
 		return;
-	RestoreMode();
+	const std::string screenName = screen ? screen->name().toStdString() : std::string();
+	const bool sameScreen = g_modeChange.changed && screenName == g_modeScreen;
+	/* same display, only the canvas changed: switch straight to the new
+	 * mode (one flicker, not two) and keep the original mode for restore */
+	if (!want || !screen || !sameScreen)
+		RestoreMode();
 	if (!want || !screen)
 		return;
 	auto *native = screen->nativeInterface<QNativeInterface::QWindowsScreen>();
 	if (!native)
 		return;
-	g_modeChange = MatchDisplayMode(native->handle(), ovi.base_width, ovi.base_height, ovi.fps_num, ovi.fps_den,
-					g_settings.match_resolution, g_settings.match_refresh);
-	g_modeInfo = g_modeChange.description;
+	DisplayModeChange r = MatchDisplayMode(native->handle(), ovi.base_width, ovi.base_height, ovi.fps_num,
+					       ovi.fps_den, g_settings.match_resolution, g_settings.match_refresh);
+	if (r.changed || !sameScreen)
+		g_modeChange = r;
+	g_modeInfo = r.description;
 	g_modeKey = key;
+	g_modeScreen = screenName;
+}
+
+/* OBS has no event for a video reset (FPS / canvas size changed in the
+ * settings): poll it and follow with the display mode. */
+static void CheckModeStillMatches()
+{
+	if (g_exiting || !g_video || g_settings.windowed ||
+	    !(g_settings.match_refresh || g_settings.match_resolution))
+		return;
+	ApplyMode(FindScreen(g_settings));
+	RefreshDialog();
 }
 
 static void DestroyVideoWindow()
@@ -265,6 +287,11 @@ TimingStatus GetTimingStatus()
 	t.dropped = s.dropped;
 	t.irregular = s.irregular;
 	t.latencyMs = s.latencyMs;
+	t.marginMs = s.marginMs;
+	t.gpuWaits = s.gpuWaits;
+	t.crossAdapter = s.crossAdapter;
+	t.renderGpu = s.renderGpu;
+	t.outputGpu = s.outputGpu;
 	t.error = s.error;
 	return t;
 }
@@ -397,6 +424,10 @@ static void OnFrontendEvent(enum obs_frontend_event event, void *)
 						 [](QScreen *) { OnScreensChanged(); });
 		g_screenRemoved = QObject::connect(qApp, &QGuiApplication::screenRemoved, qApp,
 						   [](QScreen *) { OnScreensChanged(); });
+		g_modeTimer = new QTimer(qApp);
+		g_modeTimer->setInterval(2000);
+		QObject::connect(g_modeTimer, &QTimer::timeout, qApp, []() { po::CheckModeStillMatches(); });
+		g_modeTimer->start();
 		if (g_settings.autostart) {
 			if (g_settings.video_enabled)
 				po::StartVideo();
@@ -409,6 +440,11 @@ static void OnFrontendEvent(enum obs_frontend_event event, void *)
 		g_exiting = true;
 		QObject::disconnect(g_screenAdded);
 		QObject::disconnect(g_screenRemoved);
+		if (g_modeTimer) {
+			g_modeTimer->stop();
+			delete g_modeTimer;
+			g_modeTimer = nullptr;
+		}
 		/* keep video_enabled / audio_enabled so autostart restores them */
 		po::SaveSettings();
 		po::StopVideo();
