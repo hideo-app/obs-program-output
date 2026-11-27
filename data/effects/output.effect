@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Program Output - OBS Studio plugin
+// Copyright (C) 2026 Gabriele C.
+
+// Program Output: final pass into an SDR UNORM swap chain (8 or 10 bit).
+// Input: linear-light RGB (FP16, already scaled / tone-mapped).
+// Output: sRGB-encoded, TPDF-dithered values written to a non-sRGB view,
+// so 10-bit swap chains (no sRGB view) get the right transfer function and
+// gradients do not band when quantised.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 size;          // destination size in pixels
+uniform float levels;         // 255 or 1023
+uniform float dither_amount;  // 0 = off, 1 = TPDF dither of 1 LSB
+uniform float2 seed;          // changes every frame (temporal dither)
+
+sampler_state point_sampler {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertInOut {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertInOut VSDefault(VertInOut vert_in)
+{
+	VertInOut vert_out;
+	vert_out.pos = mul(float4(vert_in.pos.xyz, 1.0), ViewProj);
+	vert_out.uv  = vert_in.uv;
+	return vert_out;
+}
+
+float3 srgb_encode(float3 c)
+{
+	c = saturate(c);
+	float3 lo = 12.92 * c;
+	float3 hi = 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+	return lerp(hi, lo, step(c, 0.0031308));
+}
+
+float hash12(float2 p)
+{
+	float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031);
+	p3 += dot(p3, float3(p3.y, p3.z, p3.x) + 33.33);
+	return frac((p3.x + p3.y) * p3.z);
+}
+
+float4 PSOutput(VertInOut vert_in) : TARGET
+{
+	float3 rgb = image.Sample(point_sampler, vert_in.uv).rgb;
+	float3 enc = srgb_encode(rgb);
+
+	float2 px = floor(vert_in.uv * size);
+	float r1 = hash12(px + seed);
+	float r2 = hash12(px + seed.yx + 71.37);
+	enc += (r1 + r2 - 1.0) * (dither_amount / levels);
+
+	return float4(saturate(enc), 1.0);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(vert_in);
+		pixel_shader  = PSOutput(vert_in);
+	}
+}
