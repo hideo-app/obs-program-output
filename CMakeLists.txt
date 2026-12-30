@@ -129,6 +129,8 @@ set_target_properties(program-output PROPERTIES
     MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 if(MSVC)
     target_compile_options(program-output PRIVATE /W3 /utf-8 /Zc:__cplusplus /permissive-)
+    # store only the PDB file name in the DLL, not the full path of the build machine
+    target_link_options(program-output PRIVATE "/PDBALTPATH:$<TARGET_PDB_FILE_NAME:program-output>")
 endif()
 
 # Install straight into the OBS installation (needs an elevated shell)
