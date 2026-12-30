@@ -18,6 +18,10 @@ struct ProgramOutputSettings {
 	/* ---- video ---- */
 	bool video_enabled = false;   /* restore on next OBS start (autostart) */
 	std::string monitor_name;     /* QScreen::name() of the target display */
+	/* EDID identity: QScreen::name() of identical monitors is "Model (1)",
+	 * "Model (2)" by enumeration order, which can swap after a reboot */
+	std::string monitor_serial;
+	std::string monitor_model;
 	int monitor_index = 0;        /* fallback when the name is not found */
 	bool windowed = false;        /* normal window instead of fullscreen */
 	int scale_mode = (int)ScaleMode::Lanczos;

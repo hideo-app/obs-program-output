@@ -137,6 +137,21 @@ void SaveSettings()
 QScreen *FindScreen(const ProgramOutputSettings &s)
 {
 	const auto screens = QGuiApplication::screens();
+	/* 1. EDID serial (+ model): stable across reboots and port order */
+	if (!s.monitor_serial.empty()) {
+		QScreen *found = nullptr;
+		int matches = 0;
+		for (QScreen *scr : screens) {
+			if (scr->serialNumber().toStdString() == s.monitor_serial &&
+			    (s.monitor_model.empty() || scr->model().toStdString() == s.monitor_model)) {
+				found = scr;
+				matches++;
+			}
+		}
+		if (matches == 1)
+			return found;
+	}
+	/* 2. Qt name, 3. position in the list */
 	if (!s.monitor_name.empty()) {
 		for (QScreen *scr : screens)
 			if (scr->name().toStdString() == s.monitor_name)

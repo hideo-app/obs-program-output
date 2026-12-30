@@ -23,6 +23,7 @@
 #include <QScreen>
 #include <QTimer>
 #include <QWindow>
+#include <qscreen_platform.h>
 
 #include <obs-module.h>
 
@@ -111,22 +112,26 @@ VideoOutputWindow::Status VideoOutputWindow::GetStatus() const
 
 void VideoOutputWindow::ShowOnScreen(QScreen *screen)
 {
-	/* make sure the native window exists so it can be moved to the screen */
+	/* Place the widget on the screen BEFORE its native window exists:
+	 * once created (winId()) on the primary screen, QWindow::setScreen()
+	 * no longer moves it and showFullScreen() stays on the primary. */
+	if (screen) {
+		setScreen(screen);
+		if (windowed) {
+			const QRect g = screen->availableGeometry();
+			move(g.center() - rect().center());
+		} else {
+			setGeometry(screen->geometry());
+		}
+	}
 	winId();
 
 	if (windowed) {
-		if (screen) {
-			QRect g = screen->availableGeometry();
-			move(g.center() - rect().center());
-		}
 		show();
 		return;
 	}
 
 	if (screen) {
-		if (QWindow *wh = windowHandle())
-			wh->setScreen(screen);
-		setGeometry(screen->geometry());
 		/* follow display mode changes (resolution switch etc.) */
 		connect(screen, &QScreen::geometryChanged, this, [this](const QRect &g) {
 			if (!windowed)
@@ -134,6 +139,24 @@ void VideoOutputWindow::ShowOnScreen(QScreen *screen)
 		});
 	}
 	showFullScreen();
+
+	/* belt and braces: verify where Windows actually put the window */
+	if (screen) {
+		if (auto *native = screen->nativeInterface<QNativeInterface::QWindowsScreen>()) {
+			const HMONITOR want = native->handle();
+			const HMONITOR got = MonitorFromWindow((HWND)winId(), MONITOR_DEFAULTTONULL);
+			if (want && got != want) {
+				blog(LOG_WARNING, "[program-output] output window landed on another monitor, moving it");
+				MONITORINFO mi = {};
+				mi.cbSize = sizeof(mi);
+				if (GetMonitorInfoW(want, &mi))
+					SetWindowPos((HWND)winId(), nullptr, mi.rcMonitor.left, mi.rcMonitor.top,
+						     mi.rcMonitor.right - mi.rcMonitor.left,
+						     mi.rcMonitor.bottom - mi.rcMonitor.top,
+						     SWP_NOZORDER | SWP_NOACTIVATE);
+			}
+		}
+	}
 }
 
 void VideoOutputWindow::showEvent(QShowEvent *event)

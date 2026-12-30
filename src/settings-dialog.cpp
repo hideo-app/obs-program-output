@@ -322,6 +322,14 @@ void SettingsDialog::StoreVideo(bool restartIfRunning)
 	auto &s = po::Settings();
 	s.monitor_name = screenCombo->currentData().toString().toStdString();
 	s.monitor_index = std::max(0, screenCombo->currentIndex());
+	{
+		const auto screens = QGuiApplication::screens();
+		const int i = screenCombo->currentIndex();
+		if (i >= 0 && i < screens.size()) {
+			s.monitor_serial = screens[i]->serialNumber().toStdString();
+			s.monitor_model = screens[i]->model().toStdString();
+		}
+	}
 	s.windowed = windowedCheck->isChecked();
 	s.scale_mode = scaleCombo->currentData().toInt();
 	s.keep_aspect = aspectCheck->isChecked();

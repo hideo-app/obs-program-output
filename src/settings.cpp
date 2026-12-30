@@ -31,6 +31,8 @@ void ProgramOutputSettings::Load(obs_data_t *d)
 
 	video_enabled = obs_data_get_bool(d, "video_enabled");
 	monitor_name = obs_data_get_string(d, "monitor_name");
+	monitor_serial = obs_data_get_string(d, "monitor_serial");
+	monitor_model = obs_data_get_string(d, "monitor_model");
 	monitor_index = (int)obs_data_get_int(d, "monitor_index");
 	windowed = obs_data_get_bool(d, "windowed");
 	scale_mode = std::clamp((int)obs_data_get_int(d, "scale_mode"), 0, 3);
@@ -63,6 +65,8 @@ void ProgramOutputSettings::Save(obs_data_t *d) const
 {
 	obs_data_set_bool(d, "video_enabled", video_enabled);
 	obs_data_set_string(d, "monitor_name", monitor_name.c_str());
+	obs_data_set_string(d, "monitor_serial", monitor_serial.c_str());
+	obs_data_set_string(d, "monitor_model", monitor_model.c_str());
 	obs_data_set_int(d, "monitor_index", monitor_index);
 	obs_data_set_bool(d, "windowed", windowed);
 	obs_data_set_int(d, "scale_mode", scale_mode);
