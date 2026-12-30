@@ -41,7 +41,7 @@ hot-plug re-places the video window automatically.
 
 ## Build
 
-Requires Visual Studio 2026 (v18), CMake ≥ 3.28, the obs-studio 33.0.1 source
+Requires Visual Studio 2026 (v18), CMake ≥ 3.28, the obs-studio 33.1.0 source
 tree (headers) and obs-deps Qt6 next to this folder.
 
 ```

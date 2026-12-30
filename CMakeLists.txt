@@ -22,7 +22,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(OBS_BIN_DIR "C:/Program Files/obs-studio/bin/64bit"
     CACHE PATH "Installed OBS Studio bin/64bit directory (contains obs.dll)")
-set(OBS_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../obs-src/obs-studio-33.0.1"
+set(OBS_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../obs-src/obs-studio-33.1.0"
     CACHE PATH "obs-studio source tree matching the installed OBS (for libobs headers)")
 set(QT_DEPS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../obs-deps-qt6"
     CACHE PATH "obs-deps Qt6 package (same major Qt as the installed OBS)")
