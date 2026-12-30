@@ -8,6 +8,24 @@ Unlike audio monitoring, the audio here is taken from the mixer track itself,
 so it includes everything a recording on that track gets: source volume,
 filters, mute, **transition audio fades**, fade-to-black, etc.
 
+## Install
+
+Requirements:
+- Windows 10 or 11, 64-bit.
+- **OBS Studio 33.1 or newer** (older versions refuse to load the plugin).
+- [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe),
+  usually already present: OBS needs it too.
+
+1. Close OBS.
+2. Get `program-output-<version>-windows-x64.zip` from the Releases page.
+3. Extract it into `%ProgramData%\obs-studio\plugins` (paste the path in the
+   Explorer address bar; create the `plugins` folder if it is missing). You
+   should end up with
+   `%ProgramData%\obs-studio\plugins\program-output\bin\64bit\program-output.dll`.
+4. Start OBS and open `Tools > Program Output (Video + Audio)`.
+
+To uninstall, close OBS and delete the `program-output` folder.
+
 ## Usage
 
 `Tools > Program Output (Video + Audio)`
@@ -41,8 +59,29 @@ hot-plug re-places the video window automatically.
 
 ## Build
 
-Requires Visual Studio 2026 (v18), CMake ≥ 3.28, the obs-studio 33.1.0 source
-tree (headers) and obs-deps Qt6 next to this folder.
+Requirements:
+
+- Visual Studio 2026 (v18) with the C++ desktop workload, and CMake 4.2 or
+  newer (the first one that supports it).
+- OBS Studio 33.1.0 installed in `C:\Program Files\obs-studio`: the import
+  libraries are generated from its DLLs.
+- The [OBS Studio 33.1.0 source code](https://github.com/obsproject/obs-studio/archive/refs/tags/33.1.0.zip)
+  (only the headers are used).
+- Qt 6 from obs-deps:
+  [windows-deps-qt6-2025-07-11-x64.zip](https://github.com/obsproject/obs-deps/releases/download/2025-07-11/windows-deps-qt6-2025-07-11-x64.zip).
+
+Extract the two archives next to this repository, with these folder names:
+
+```
+<parent folder>
+|-- program-output          this repository (any name)
+|-- obs-src
+|   `-- obs-studio-33.1.0   contains libobs, frontend, ...
+`-- obs-deps-qt6            contains bin, include, lib, ...
+```
+
+To use other locations, pass `-DOBS_BIN_DIR=...`, `-DOBS_SRC_DIR=...` and
+`-DQT_DEPS_DIR=...` to the first command.
 
 ```
 cmake -S . -B build -G "Visual Studio 18 2026" -A x64
@@ -60,8 +99,12 @@ cmake --build build --config RelWithDebInfo --target package_zip
 
 The unit tests (no OBS needed) cover the resampler accuracy, the frame pacing
 (simulated OBS / display clocks: judder, drops, latency) and the A/V
-alignment. `package_zip` builds `build/program-output-<version>-windows-x64.zip`;
-extract it into `%ProgramData%\obs-studio\plugins` to install.
+alignment. `package_zip` builds `build/program-output-<version>-windows-x64.zip`,
+the file to install.
+
+GitHub Actions runs the same build and tests on every push. Pushing a tag
+`v<version>` (matching the version in `CMakeLists.txt`) also creates a draft
+release with the zip.
 
 ## Colour: HDR / 10-bit
 
