@@ -164,11 +164,16 @@ jumps by more than ~60 ms (e.g. the delay is changed by hand).
 
 ## License
 
-Copyright (C) 2026 Gabriele C.
+Copyright (c) 2026 Gabriele C.
 
-This program is free software; you can redistribute it and/or modify it under
-the terms of the GNU General Public License as published by the Free Software
-Foundation; either version 2 of the License, or (at your option) any later
-version (GPL-2.0-or-later, the same license as OBS Studio, whose libobs this
-plugin links against). It is distributed WITHOUT ANY WARRANTY; see
-[LICENSE](LICENSE) for the full text.
+The source code is released under the [MIT License](LICENSE).
+
+The plugin links against libobs and obs-frontend-api, which are licensed under
+the GNU General Public License, version 2 or later. The MIT License is
+compatible with it, but the **compiled plugin** (the DLL and the zip package)
+is a combined work and is distributed under the terms of the GPL: see
+[COPYING.GPL-2.0](COPYING.GPL-2.0). If you redistribute the binary, you must
+also make the corresponding source code available.
+
+The dithering noise in `data/effects/output.effect` uses the
+"Hash without Sine" function by David Hoskins (MIT License).

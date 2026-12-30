@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Program Output - OBS Studio plugin
 // Copyright (C) 2026 Gabriele C.
 
@@ -42,6 +42,8 @@ float3 srgb_encode(float3 c)
 	return lerp(hi, lo, step(c, 0.0031308));
 }
 
+// "Hash without Sine", Copyright (c) 2014 David Hoskins, MIT License
+// https://www.shadertoy.com/view/4djSRW
 float hash12(float2 p)
 {
 	float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031);

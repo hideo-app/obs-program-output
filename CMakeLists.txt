@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: MIT
 # Program Output - OBS Studio plugin (Windows)
 #
 # Built against the installed OBS Studio (no libobs rebuild): libobs headers
@@ -178,7 +178,7 @@ add_custom_target(package_zip
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${_pkg_dir}/bin/64bit"
     COMMAND "${CMAKE_COMMAND}" -E copy "$<TARGET_FILE:program-output>" "${_pkg_dir}/bin/64bit/"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/data" "${_pkg_dir}/data"
-    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${_pkg_dir}/"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/COPYING.GPL-2.0" "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${_pkg_dir}/"
     COMMAND "${CMAKE_COMMAND}" -E rm -f "${_pkg_zip}"
     COMMAND "${CMAKE_COMMAND}" -E tar cf "${_pkg_zip}" --format=zip program-output
     WORKING_DIRECTORY "${_pkg_root}"

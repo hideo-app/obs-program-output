@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: MIT
 // Program Output - OBS Studio plugin
 // Copyright (C) 2026 Gabriele C.
 //
